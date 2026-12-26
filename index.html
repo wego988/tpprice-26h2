@@ -114,6 +114,9 @@
   </div>
 
   <script>
+    // ★ 請填入你 Google Apps Script 部署後的 /exec 網址（不需自己加 ?format=json，程式會自動補上）
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz8kCU9Q66XeEtI5VbEvyx9eXFpFWMahCIrtJh-Hi2EuwQ4434qjxEJ-ZLHxN61T7baEg/exec';
+
     let summaryDistricts = []; // 12 工作表總表
     let allRecords = [];       // new 工作表明細
     let availableMonths = [];  // 所有不重複月份（新到舊）
@@ -129,29 +132,46 @@
       { id: 'chartParkPrice', titleId: 'titleParkPrice', label: '車位平均價格', unit: '（萬）', key: 'avgParkPrice', color: '#9333ea', kpi: 'kpiParkPrice', sub: 'subParkPrice', isSum: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) }
     ];
 
-    function init() {
-      google.script.run
-        .withSuccessHandler(json => {
-          const title = json.title || '台北12區預售屋實價登錄統計';
-          document.getElementById('pageTitle').textContent = title;
-          document.title = title;
-          document.getElementById('updatedAt').textContent = `更新時間：${json.updatedAt || '-'}`;
+    function applyDashboardData(json) {
+      const title = json.title || '台北12區預售屋實價登錄統計';
+      document.getElementById('pageTitle').textContent = title;
+      document.title = title;
+      document.getElementById('updatedAt').textContent = `更新時間：${json.updatedAt || '-'}`;
 
-          summaryDistricts = json.districts || [];
-          allRecords = json.records || [];
-          availableMonths = json.months || [];
+      summaryDistricts = json.districts || [];
+      allRecords = json.records || [];
+      availableMonths = json.months || [];
 
-          renderDistrictNav();
-          renderMonthNav();
-          initCharts();
-          refreshView();
-        })
-        .withFailureHandler(err => {
+      renderDistrictNav();
+      renderMonthNav();
+      initCharts();
+      refreshView();
+    }
+
+    async function init() {
+      // 自動偵測：在 Google Apps Script 裡用 google.script.run；在 GitHub Pages / 外部瀏覽器用 fetch
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(applyDashboardData)
+          .withFailureHandler(err => {
+            document.getElementById('pageTitle').textContent = '資料載入失敗';
+            document.getElementById('updatedAt').textContent = '請確認 Code.gs 與 12 / new 工作表';
+            console.error(err);
+          })
+          .getDashboardData();
+      } else {
+        try {
+          const url = GAS_API_URL + (GAS_API_URL.includes('?') ? '&' : '?') + 'format=json';
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('HTTP error ' + res.status);
+          const json = await res.json();
+          applyDashboardData(json);
+        } catch (err) {
           document.getElementById('pageTitle').textContent = '資料載入失敗';
-          document.getElementById('updatedAt').textContent = '請確認 Code.gs 與 12 / new 工作表';
+          document.getElementById('updatedAt').textContent = '請確認 GAS_API_URL 與權限（所有人）';
           console.error(err);
-        })
-        .getDashboardData();
+        }
+      }
     }
 
     function renderDistrictNav() {
@@ -331,7 +351,7 @@
             responsive: true,
             maintainAspectRatio: false,
             layout: {
-              padding: { top: 20 } // 預留上方空間避免最高柱子的數字被切掉
+              padding: { top: 20 }
             },
             onClick: (_, elements) => {
               if (!elements.length) return;
