@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2026 7-10月台北預售屋實價登錄統計</title>
+  <title>台北12區預售屋實價登錄統計</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
@@ -15,30 +15,20 @@
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
   <div class="flex flex-col md:flex-row min-h-screen">
-    <!-- 左側兩層選單（手機版自動轉為上方橫向滑動列） -->
+    <!-- 左側區域選單（手機版自動轉為上方橫向滑動列） -->
     <aside class="w-full md:w-60 bg-white border-b md:border-b-0 md:border-r border-slate-200 md:sticky md:top-0 md:h-screen flex flex-col shrink-0 z-10">
       <div class="p-4 border-b border-slate-100">
         <h1 id="pageTitle" class="text-base font-bold text-slate-900 leading-snug">載入中...</h1>
         <p id="updatedAt" class="text-xs text-slate-400 mt-1">資料同步中</p>
       </div>
 
-      <div class="flex-1 overflow-y-auto no-scrollbar p-3 space-y-4">
-        <!-- 第一層：台北市總表 + 台北市全部月份 + 12區 -->
+      <div class="flex-1 overflow-y-auto no-scrollbar p-3">
+        <!-- 台北市總表（點擊展開/收合子選單） -->
         <div>
           <div class="px-2 mb-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-            第一層｜區域總表
+            區域總表
           </div>
           <nav id="districtNav" class="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible no-scrollbar">
-            <!-- JS 動態產生 -->
-          </nav>
-        </div>
-
-        <!-- 第二層：可選月份 -->
-        <div class="border-t border-slate-100 pt-3">
-          <div class="px-2 mb-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-            第二層｜月份篩選
-          </div>
-          <nav id="monthNav" class="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible no-scrollbar">
             <!-- JS 動態產生 -->
           </nav>
         </div>
@@ -87,7 +77,7 @@
         </div>
       </section>
 
-      <!-- 4 張互動式直條圖（2x2 對稱網格，每根柱子上方顯示數值） -->
+      <!-- 4 張互動式直條圖（僅成交件數在單一行政區時使用左右雙軸） -->
       <section class="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-100">
           <h3 id="titleCount" class="text-sm font-semibold text-slate-700 mb-3">台北市 12 區成交件數排名</h3>
@@ -107,11 +97,11 @@
         </div>
       </section>
 
-      <!-- P 工作表：台北市與 12 區車位均價柱狀圖（7~10月 + B-E均價） -->
+      <!-- 台北市與 12 區車位均價柱狀圖（單一行政區時與台北市共用同一左軸） -->
       <section class="pt-4 border-t border-slate-200 space-y-3">
         <div>
-          <h2 id="parkPSectionTitle" class="text-lg font-bold text-slate-900">台北市與 12 區車位均價（P 工作表：7～10 月與平均）</h2>
-          <p class="text-xs text-slate-400">單位：萬元（直接讀取 P!A2:F14）</p>
+          <h2 id="parkPSectionTitle" class="text-lg font-bold text-slate-900">台北市與 12 區車位均價（依實際月份與平均）</h2>
+          <p class="text-xs text-slate-400">單位：萬元（依明細動態計算）</p>
         </div>
         <div id="parkPGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           <!-- JS 動態產生柱狀圖 -->
@@ -122,22 +112,48 @@
 
   <script>
     // ★ 請填入你 Google Apps Script 部署後的 /exec 網址（不需自己加 ?format=json，程式會自動補上）
-    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz8kCU9Q66XeEtI5VbEvyx9eXFpFWMahCIrtJh-Hi2EuwQ4434qjxEJ-ZLHxN61T7baEg/exec';
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzYAPHEppTixgZX516Ekp60ocqSpEeNElORs93l0hSOexDchbVuMJOFceAvXDvGewKK2A/exec';
 
     let summaryDistricts = []; // 12 工作表總表
     let allRecords = [];       // new 工作表明細
     let availableMonths = [];  // 所有不重複月份（新到舊）
-    let parkSheetPData = [];   // P 工作表資料（台北市 + 12 區）
+    let parkSheetPData = [];   // 保留變數以相容既有資料結構
     let selectedDistrict = '台北市';
-    let selectedMonth = '全部月份';
+    let isDistrictMenuOpen = false; // ★ 控制「台北市（總表）」下方子選單是否展開
     const charts = {};
 
-    // 上方主圖表設定（已移除重複的 chartParkPrice）
+    // ★ 依郵遞區號順序排列（不帶「區」字，避免後端是「中正」或「中正區」比對失敗）
+    const DISTRICT_ORDER = [
+      '中正', // 100
+      '大同', // 103
+      '中山', // 104
+      '松山', // 105
+      '大安', // 106
+      '萬華', // 108
+      '信義', // 110
+      '士林', // 111
+      '北投', // 112
+      '內湖', // 114
+      '南港', // 115
+      '文山'  // 116
+    ];
+
+    function getDistrictOrderIndex(rawName) {
+      const name = String(rawName || '').trim();
+      const idx = DISTRICT_ORDER.findIndex(key => name.includes(key));
+      return idx === -1 ? 999 : idx;
+    }
+
+    function sortByCustomOrder(list, getName = item => item.name) {
+      return [...list].sort((a, b) => getDistrictOrderIndex(getName(a)) - getDistrictOrderIndex(getName(b)));
+    }
+
+    // 上方主圖表設定（加上 dualAxis 旗標：僅成交件數為 true）
     const chartConfigs = [
-      { id: 'chartCount', titleId: 'titleCount', label: '成交件數', unit: '', key: 'count', color: '#3b82f6', kpi: 'kpiCount', sub: 'subCount', isSum: true, fmt: v => v.toLocaleString() },
-      { id: 'chartTotalPrice', titleId: 'titleTotalPrice', label: '平均總價', unit: '（萬）', key: 'avgTotalPrice', color: '#f43f5e', kpi: 'kpiTotalPrice', sub: 'subTotalPrice', isSum: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) },
-      { id: 'chartUnitPrice', titleId: 'titleUnitPrice', label: '平均均價', unit: '（萬/坪）', key: 'avgUnitPrice', color: '#f59e0b', kpi: 'kpiUnitPrice', sub: 'subUnitPrice', isSum: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) },
-      { id: 'chartArea', titleId: 'titleArea', label: '平均坪數', unit: '（坪）', key: 'avgArea', color: '#10b981', kpi: 'kpiArea', sub: 'subArea', isSum: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) }
+      { id: 'chartCount', titleId: 'titleCount', label: '成交件數', unit: '', key: 'count', color: '#3b82f6', kpi: 'kpiCount', sub: 'subCount', isSum: true, dualAxis: true, fmt: v => v.toLocaleString() },
+      { id: 'chartTotalPrice', titleId: 'titleTotalPrice', label: '平均總價', unit: '（萬）', key: 'avgTotalPrice', color: '#f43f5e', kpi: 'kpiTotalPrice', sub: 'subTotalPrice', isSum: false, dualAxis: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) },
+      { id: 'chartUnitPrice', titleId: 'titleUnitPrice', label: '平均均價', unit: '（萬/坪）', key: 'avgUnitPrice', color: '#f59e0b', kpi: 'kpiUnitPrice', sub: 'subUnitPrice', isSum: false, dualAxis: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) },
+      { id: 'chartArea', titleId: 'titleArea', label: '平均坪數', unit: '（坪）', key: 'avgArea', color: '#10b981', kpi: 'kpiArea', sub: 'subArea', isSum: false, dualAxis: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) }
     ];
 
     function applyDashboardData(json) {
@@ -152,13 +168,11 @@
       parkSheetPData = json.parkSheetP || [];
 
       renderDistrictNav();
-      renderMonthNav();
       initCharts();
       refreshView();
     }
 
     async function init() {
-      // 自動偵測：在 Google Apps Script 裡用 google.script.run；在 GitHub Pages / 外部瀏覽器用 fetch
       if (typeof google !== 'undefined' && google.script && google.script.run) {
         google.script.run
           .withSuccessHandler(applyDashboardData)
@@ -183,51 +197,56 @@
       }
     }
 
+    // ★ 可展開/收合的左側區域選單
     function renderDistrictNav() {
       const nav = document.getElementById('districtNav');
-      const items = ['台北市', '台北市全部月份', ...summaryDistricts.map(d => d.name)];
-      nav.innerHTML = items.map(name => {
-        const active = name === selectedDistrict;
-        let displayLabel = name;
-        if (name === '台北市') displayLabel = '台北市（總表）';
-        else if (name === '台北市全部月份') displayLabel = '台北市（全部月份）';
+      const isSummaryActive = selectedDistrict === '台北市';
+      const subItems = ['台北市全部月份', ...sortByCustomOrder(summaryDistricts).map(d => d.name)];
 
-        return `<button onclick="selectDistrict('${name}')"
-          class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap text-left transition ${
-            active ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
-          }">${displayLabel}</button>`;
-      }).join('');
-    }
+      const mainBtnHtml = `
+        <button onclick="selectDistrict('台北市')"
+          class="w-auto md:w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap text-left transition ${
+            isSummaryActive ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-700 hover:bg-slate-100'
+          }">
+          <span>台北市（總表）</span>
+          <span class="text-xs opacity-75">${isDistrictMenuOpen ? '▾' : '▸'}</span>
+        </button>`;
 
-    function renderMonthNav() {
-      const nav = document.getElementById('monthNav');
-      const items = ['全部月份', ...availableMonths];
-      nav.innerHTML = items.map(m => {
-        const active = m === selectedMonth;
-        return `<button onclick="selectMonth('${m}')"
-          class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap text-left transition ${
-            active ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
-          }">${m}</button>`;
-      }).join('');
+      const subMenuHtml = isDistrictMenuOpen
+        ? `<div class="flex md:flex-col gap-1 md:pl-3 md:mt-1 md:ml-2 md:border-l md:border-slate-200">
+            ${subItems.map(name => {
+              const active = name === selectedDistrict;
+              const displayLabel = name === '台北市全部月份' ? '台北市（全部月份）' : name;
+              return `<button onclick="selectDistrict('${name}')"
+                class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap text-left transition ${
+                  active ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+                }">${displayLabel}</button>`;
+            }).join('')}
+          </div>`
+        : '';
+
+      nav.innerHTML = mainBtnHtml + subMenuHtml;
     }
 
     function selectDistrict(name) {
-      selectedDistrict = name;
+      if (name === '台北市') {
+        if (selectedDistrict === '台北市') {
+          isDistrictMenuOpen = !isDistrictMenuOpen;
+        } else {
+          selectedDistrict = '台北市';
+          isDistrictMenuOpen = true;
+        }
+      } else {
+        selectedDistrict = name;
+        isDistrictMenuOpen = true;
+      }
       renderDistrictNav();
-      refreshView();
-    }
-
-    function selectMonth(month) {
-      selectedMonth = month;
-      renderMonthNav();
       refreshView();
     }
 
     function resetFilters() {
       selectedDistrict = '台北市';
-      selectedMonth = '全部月份';
       renderDistrictNav();
-      renderMonthNav();
       refreshView();
     }
 
@@ -252,26 +271,21 @@
 
     function refreshView() {
       const labelName = selectedDistrict === '台北市全部月份' ? '台北市（全部月份）' : selectedDistrict;
-      document.getElementById('currentViewLabel').textContent = `${labelName} · ${selectedMonth}`;
-      const isDefault = selectedDistrict === '台北市' && selectedMonth === '全部月份';
+      document.getElementById('currentViewLabel').textContent = `${labelName} · 全部月份`;
+      const isDefault = selectedDistrict === '台北市';
       document.getElementById('resetBtn').classList.toggle('hidden', isDefault);
+
+      const isSingleDistrict = selectedDistrict !== '台北市' && selectedDistrict !== '台北市全部月份';
 
       let labels = [];
       let seriesData = [];
+      let taipeiSeriesData = []; // 單一行政區時用於折線圖對照
       let kpiObj = {};
       let subLabelFn = () => '';
 
       if (selectedDistrict === '台北市') {
-        // 模式 A：台北市總表（12 區各一根柱子）
-        if (selectedMonth === '全部月份' || allRecords.length === 0) {
-          seriesData = [...summaryDistricts];
-        } else {
-          const validDistricts = summaryDistricts.map(d => d.name);
-          seriesData = validDistricts.map(dName => {
-            const recs = allRecords.filter(r => r.d === dName && r.m === selectedMonth);
-            return { name: dName, ...aggregateRecords(recs) };
-          }).sort((a, b) => b.count - a.count);
-        }
+        // 模式 A：台北市總表（12 區各一根柱子，依郵遞區號順序排列）
+        seriesData = sortByCustomOrder(summaryDistricts);
         labels = seriesData.map(d => d.name);
 
         const totalCount = seriesData.reduce((s, d) => s + d.count, 0);
@@ -298,7 +312,7 @@
         const isAllTaipei = selectedDistrict === '台北市全部月份';
         const targetRecs = isAllTaipei
           ? allRecords
-          : allRecords.filter(r => r.d === selectedDistrict);
+          : allRecords.filter(r => String(r.d || '').includes(selectedDistrict.replace('區', '')));
         const titlePrefix = isAllTaipei ? '台北市' : selectedDistrict;
 
         seriesData = monthsAsc.map(m => {
@@ -307,17 +321,25 @@
         });
         labels = seriesData.map(x => x.name);
 
-        if (selectedMonth === '全部月份') {
-          kpiObj = aggregateRecords(targetRecs);
-          subLabelFn = cfg => cfg.isSum ? `${titlePrefix}累計` : `${titlePrefix}平均`;
-        } else {
-          const monthRecs = targetRecs.filter(r => r.m === selectedMonth);
-          kpiObj = aggregateRecords(monthRecs);
-          subLabelFn = () => `${selectedMonth} 單月`;
+        // ★ 單一行政區時，同步計算台北市各月數值供折線圖對照
+        if (isSingleDistrict) {
+          taipeiSeriesData = monthsAsc.map(m => {
+            const recs = allRecords.filter(r => r.m === m);
+            return { name: m, ...aggregateRecords(recs) };
+          });
         }
 
+        kpiObj = aggregateRecords(targetRecs);
+        subLabelFn = cfg => cfg.isSum ? `${titlePrefix}累計` : `${titlePrefix}平均`;
+
         chartConfigs.forEach(cfg => {
-          document.getElementById(cfg.titleId).textContent = `${titlePrefix}｜各月${cfg.label}${cfg.unit}`;
+          if (isSingleDistrict) {
+            document.getElementById(cfg.titleId).textContent = cfg.dualAxis
+              ? `${titlePrefix}｜各月${cfg.label}${cfg.unit}（左軸各區 / 右軸台北市）`
+              : `${titlePrefix}｜各月${cfg.label}${cfg.unit}（vs. 台北市）`;
+          } else {
+            document.getElementById(cfg.titleId).textContent = `${titlePrefix}｜各月${cfg.label}${cfg.unit}`;
+          }
         });
       }
 
@@ -330,36 +352,91 @@
       document.getElementById('kpiParkPrice').textContent = (kpiObj.avgParkPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
       document.getElementById('subParkPrice').textContent = subLabelFn({ isSum: false });
 
-      // 更新 4 張主圖表
+      // 更新 4 張主圖表（僅成交件數在單一行政區時啟用雙軸 y1）
       chartConfigs.forEach(cfg => {
         const chart = charts[cfg.id];
         if (!chart) return;
         chart.data.labels = labels;
-        chart.data.datasets[0].data = seriesData.map(x => x[cfg.key]);
 
-        if (selectedDistrict !== '台北市' && selectedMonth !== '全部月份') {
-          chart.data.datasets[0].backgroundColor = labels.map(l =>
-            l === selectedMonth ? cfg.color : `${cfg.color}33`
-          );
-        } else {
-          chart.data.datasets[0].backgroundColor = labels.map(() => cfg.color);
+        const useDualAxis = isSingleDistrict && cfg.dualAxis;
+
+        const barDataset = {
+          type: 'bar',
+          label: selectedDistrict === '台北市全部月份' ? '台北市' : selectedDistrict,
+          data: seriesData.map(x => x[cfg.key]),
+          backgroundColor: labels.map(() => cfg.color),
+          borderRadius: 4,
+          yAxisID: 'y',
+          order: 2,
+          datalabels: {
+            anchor: 'end',
+            align: isSingleDistrict ? 'bottom' : 'top',
+            offset: isSingleDistrict ? 4 : 2,
+            color: isSingleDistrict ? '#1e293b' : '#334155',
+            font: { size: 11, weight: 'bold' },
+            formatter: value => value > 0 ? cfg.fmt(value) : ''
+          }
+        };
+
+        const datasets = [barDataset];
+
+        // ★ 單一行政區時疊加「台北市」折線圖
+        if (isSingleDistrict && taipeiSeriesData.length) {
+          datasets.push({
+            type: 'line',
+            label: cfg.isSum
+              ? (useDualAxis ? '台北市（合計・右軸）' : '台北市（合計）')
+              : '台北市（平均）',
+            data: taipeiSeriesData.map(x => x[cfg.key]),
+            yAxisID: useDualAxis ? 'y1' : 'y',
+            borderColor: '#0f172a',
+            backgroundColor: '#0f172a',
+            borderWidth: 2,
+            borderDash: [5, 4],
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            pointBackgroundColor: '#ffffff',
+            pointBorderColor: '#0f172a',
+            pointBorderWidth: 2,
+            fill: false,
+            tension: 0.2,
+            order: 1,
+            datalabels: {
+              anchor: 'end',
+              align: 'top',
+              offset: 4,
+              color: '#0f172a',
+              backgroundColor: 'rgba(255,255,255,0.85)',
+              borderRadius: 3,
+              padding: { top: 1, bottom: 1, left: 3, right: 3 },
+              font: { size: 10, weight: 'bold' },
+              formatter: value => value > 0 ? cfg.fmt(value) : ''
+            }
+          });
         }
+
+        chart.data.datasets = datasets;
+        chart.options.plugins.legend.display = isSingleDistrict;
+
+        // 切換雙軸顯示與軸標籤顏色（只有成交件數在單一行政區時顯示右軸 y1）
+        chart.options.scales.y.ticks.color = useDualAxis ? cfg.color : '#64748b';
+        chart.options.scales.y1.display = useDualAxis;
+
         chart.update();
       });
 
-      // 連動篩選下方 P 工作表的車位均價柱狀圖
+      // 連動篩選下方車位均價柱狀圖（台北市排第一，其餘依郵遞區號順序排列）
       const isCityView = selectedDistrict === '台北市' || selectedDistrict === '台北市全部月份';
-      const filteredParkP = isCityView
-        ? parkSheetPData
-        : parkSheetPData.filter(item => item.name === selectedDistrict);
+      const orderedDistrictNames = ['台北市', ...sortByCustomOrder(summaryDistricts).map(d => d.name)];
+      const targetParkDistricts = isCityView ? orderedDistrictNames : [selectedDistrict];
 
       const sectionTitleEl = document.getElementById('parkPSectionTitle');
       if (sectionTitleEl) {
         sectionTitleEl.textContent = isCityView
-          ? '台北市與 12 區車位均價（P 工作表：7～10 月與平均）'
-          : `${selectedDistrict}｜車位均價（P 工作表：7～10 月與平均）`;
+          ? '台北市與 12 區車位均價（依實際月份與平均）'
+          : `${selectedDistrict}｜車位均價（vs. 台北市）`;
       }
-      renderParkPCharts(filteredParkP);
+      renderParkPCharts(targetParkDistricts, isSingleDistrict);
     }
 
     function initCharts() {
@@ -371,37 +448,52 @@
           type: 'bar',
           data: {
             labels: [],
-            datasets: [{ data: [], backgroundColor: [], borderRadius: 4 }]
+            datasets: []
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
             layout: {
-              padding: { top: 20 }
+              padding: { top: 24 }
             },
             onClick: (_, elements) => {
               if (!elements.length) return;
               const clickedLabel = charts[cfg.id].data.labels[elements[0].index];
               if (selectedDistrict === '台北市') {
                 selectDistrict(clickedLabel);
-              } else {
-                selectMonth(clickedLabel === selectedMonth ? '全部月份' : clickedLabel);
               }
             },
             plugins: {
-              legend: { display: false },
-              tooltip: { callbacks: { label: ctx => cfg.fmt(ctx.parsed.y) } },
-              datalabels: {
-                anchor: 'end',
-                align: 'top',
-                offset: 2,
-                color: '#334155',
-                font: { size: 11, weight: 'bold' },
-                formatter: value => value > 0 ? cfg.fmt(value) : ''
+              legend: {
+                display: false,
+                position: 'top',
+                align: 'center', // ★ 圖例置中
+                labels: { boxWidth: 12, font: { size: 11 } }
+              },
+              tooltip: {
+                mode: 'index',
+                intersect: false,
+                callbacks: {
+                  label: ctx => `${ctx.dataset.label}：${cfg.fmt(ctx.parsed.y)}`
+                }
               }
             },
             scales: {
-              y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+              y: {
+                type: 'linear',
+                position: 'left',
+                beginAtZero: true,
+                grid: { color: '#f1f5f9' },
+                ticks: { color: '#64748b' }
+              },
+              y1: {
+                type: 'linear',
+                position: 'right',
+                display: false,
+                beginAtZero: true,
+                grid: { drawOnChartArea: false },
+                ticks: { color: '#0f172a' }
+              },
               x: { grid: { display: false } }
             }
           }
@@ -409,17 +501,43 @@
       });
     }
 
-    function renderParkPCharts(list) {
+    // ★ 動態產生車位均價柱狀圖（單一行政區時疊加台北市折線圖，共用同一個左軸）
+    function renderParkPCharts(targetDistricts, showTaipeiLine = false) {
       const grid = document.getElementById('parkPGrid');
       if (!grid) return;
 
+      const monthsAsc = [...availableMonths].reverse();
+
+      const calcMonthlyParkAvg = (recs) => {
+        const monthlyValues = monthsAsc.map(m => {
+          const mRecs = recs.filter(r => r.m === m && r.pp !== null && r.pp > 0);
+          if (!mRecs.length) return 0;
+          const sum = mRecs.reduce((s, r) => s + r.pp, 0);
+          return Math.round((sum / mRecs.length) * 100) / 100;
+        });
+        const validMonths = monthlyValues.filter(v => v > 0);
+        const avg = validMonths.length
+          ? Math.round((validMonths.reduce((s, v) => s + v, 0) / validMonths.length) * 100) / 100
+          : 0;
+        return { data: [...monthlyValues, avg], avg };
+      };
+
+      const taipeiParkStats = calcMonthlyParkAvg(allRecords);
+
+      const list = targetDistricts.map(dName => {
+        const recs = dName === '台北市'
+          ? allRecords
+          : allRecords.filter(r => String(r.d || '').includes(dName.replace('區', '')));
+        const stats = calcMonthlyParkAvg(recs);
+        return { name: dName, labels: [...monthsAsc, '均價'], data: stats.data, avg: stats.avg };
+      });
+
       if (!list.length) {
         grid.className = 'grid grid-cols-1 gap-4';
-        grid.innerHTML = '<div class="text-sm text-slate-400">尚未讀取到對應的 P 工作表資料，請先在試算表執行「3. 產生 P 表 (7-10月車位均價)」</div>';
+        grid.innerHTML = '<div class="text-sm text-slate-400">尚未讀取到對應的車位均價資料</div>';
         return;
       }
 
-      // 單一行政區時放大為單欄卡片，台北市總覽時為多欄網格
       grid.className = list.length === 1
         ? 'grid grid-cols-1 max-w-xl gap-4'
         : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4';
@@ -432,44 +550,96 @@
               均價 ${item.avg > 0 ? item.avg.toFixed(2) : '-'} 萬
             </span>
           </div>
-          <div class="relative h-52"><canvas id="parkPChart_${idx}"></canvas></div>
+          <div class="relative h-56"><canvas id="parkPChart_${idx}"></canvas></div>
         </div>
       `).join('');
 
       list.forEach((item, idx) => {
         const ctx = document.getElementById(`parkPChart_${idx}`).getContext('2d');
+        const colors = item.labels.map((_, i) => i === item.labels.length - 1 ? '#6b21a8' : '#a855f7');
+        const isCompare = showTaipeiLine && item.name !== '台北市';
+
+        const datasets = [{
+          type: 'bar',
+          label: item.name,
+          data: item.data,
+          backgroundColor: colors,
+          borderRadius: 4,
+          order: 2,
+          datalabels: {
+            anchor: 'end',
+            align: isCompare ? 'bottom' : 'top',
+            offset: isCompare ? 4 : 2,
+            color: isCompare ? '#1e293b' : '#334155',
+            font: { size: 10, weight: 'bold' },
+            formatter: v => v > 0 ? v.toFixed(1) : ''
+          }
+        }];
+
+        if (isCompare) {
+          datasets.push({
+            type: 'line',
+            label: '台北市（平均）',
+            data: taipeiParkStats.data,
+            borderColor: '#0f172a',
+            backgroundColor: '#0f172a',
+            borderWidth: 2,
+            borderDash: [5, 4],
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            pointBackgroundColor: '#ffffff',
+            pointBorderColor: '#0f172a',
+            pointBorderWidth: 2,
+            fill: false,
+            tension: 0.2,
+            order: 1,
+            datalabels: {
+              anchor: 'end',
+              align: 'top',
+              offset: 4,
+              color: '#0f172a',
+              backgroundColor: 'rgba(255,255,255,0.85)',
+              borderRadius: 3,
+              padding: { top: 1, bottom: 1, left: 3, right: 3 },
+              font: { size: 10, weight: 'bold' },
+              formatter: v => v > 0 ? v.toFixed(1) : ''
+            }
+          });
+        }
+
         new Chart(ctx, {
           type: 'bar',
           data: {
-            labels: ['7月', '8月', '9月', '10月', '均價'],
-            datasets: [{
-              data: [item.m7, item.m8, item.m9, item.m10, item.avg],
-              backgroundColor: ['#a855f7', '#a855f7', '#a855f7', '#a855f7', '#6b21a8'],
-              borderRadius: 4
-            }]
+            labels: item.labels,
+            datasets
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: { top: 20 } },
+            layout: { padding: { top: 24 } },
             plugins: {
-              legend: { display: false },
-              tooltip: {
-                callbacks: {
-                  label: c => c.parsed.y > 0 ? `${c.parsed.y.toFixed(2)} 萬` : '無資料'
-                }
+              legend: {
+                display: isCompare,
+                position: 'top',
+                align: 'center', // ★ 圖例置中
+                labels: { boxWidth: 12, font: { size: 11 } }
               },
-              datalabels: {
-                anchor: 'end',
-                align: 'top',
-                offset: 2,
-                color: '#334155',
-                font: { size: 10, weight: 'bold' },
-                formatter: v => v > 0 ? v.toFixed(1) : ''
+              tooltip: {
+                mode: 'index',
+                intersect: false,
+                callbacks: {
+                  label: c => c.parsed.y > 0 ? `${c.dataset.label}：${c.parsed.y.toFixed(2)} 萬` : `${c.dataset.label}：無資料`
+                }
               }
             },
             scales: {
-              y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+              y: {
+                type: 'linear',
+                position: 'left',
+                beginAtZero: true,
+                grid: { color: '#f1f5f9' },
+                ticks: { color: '#64748b' }
+              },
               x: { grid: { display: false } }
             }
           }
