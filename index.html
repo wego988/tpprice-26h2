@@ -58,7 +58,7 @@
         </button>
       </div>
 
-      <!-- KPI 摘要卡片 -->
+      <!-- KPI 摘要卡片（保留 5 張，含車位均價） -->
       <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-100">
           <div class="text-xs text-slate-500">交易件數</div>
@@ -87,7 +87,7 @@
         </div>
       </section>
 
-      <!-- 5 張互動式直條圖（每根柱子上方顯示數值） -->
+      <!-- 4 張互動式直條圖（2x2 對稱網格，每根柱子上方顯示數值） -->
       <section class="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-100">
           <h3 id="titleCount" class="text-sm font-semibold text-slate-700 mb-3">台北市 12 區成交件數排名</h3>
@@ -105,9 +105,16 @@
           <h3 id="titleArea" class="text-sm font-semibold text-slate-700 mb-3">台北市 12 區平均坪數（坪）</h3>
           <div class="relative h-64"><canvas id="chartArea"></canvas></div>
         </div>
-        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-100 xl:col-span-2">
-          <h3 id="titleParkPrice" class="text-sm font-semibold text-slate-700 mb-3">台北市 12 區車位平均價格（萬）</h3>
-          <div class="relative h-64"><canvas id="chartParkPrice"></canvas></div>
+      </section>
+
+      <!-- P 工作表：台北市與 12 區車位均價柱狀圖（7~10月 + B-E均價） -->
+      <section class="pt-4 border-t border-slate-200 space-y-3">
+        <div>
+          <h2 id="parkPSectionTitle" class="text-lg font-bold text-slate-900">台北市與 12 區車位均價（P 工作表：7～10 月與平均）</h2>
+          <p class="text-xs text-slate-400">單位：萬元（直接讀取 P!A2:F14）</p>
+        </div>
+        <div id="parkPGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <!-- JS 動態產生柱狀圖 -->
         </div>
       </section>
     </main>
@@ -120,16 +127,17 @@
     let summaryDistricts = []; // 12 工作表總表
     let allRecords = [];       // new 工作表明細
     let availableMonths = [];  // 所有不重複月份（新到舊）
+    let parkSheetPData = [];   // P 工作表資料（台北市 + 12 區）
     let selectedDistrict = '台北市';
     let selectedMonth = '全部月份';
     const charts = {};
 
+    // 上方主圖表設定（已移除重複的 chartParkPrice）
     const chartConfigs = [
       { id: 'chartCount', titleId: 'titleCount', label: '成交件數', unit: '', key: 'count', color: '#3b82f6', kpi: 'kpiCount', sub: 'subCount', isSum: true, fmt: v => v.toLocaleString() },
       { id: 'chartTotalPrice', titleId: 'titleTotalPrice', label: '平均總價', unit: '（萬）', key: 'avgTotalPrice', color: '#f43f5e', kpi: 'kpiTotalPrice', sub: 'subTotalPrice', isSum: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) },
       { id: 'chartUnitPrice', titleId: 'titleUnitPrice', label: '平均均價', unit: '（萬/坪）', key: 'avgUnitPrice', color: '#f59e0b', kpi: 'kpiUnitPrice', sub: 'subUnitPrice', isSum: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) },
-      { id: 'chartArea', titleId: 'titleArea', label: '平均坪數', unit: '（坪）', key: 'avgArea', color: '#10b981', kpi: 'kpiArea', sub: 'subArea', isSum: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) },
-      { id: 'chartParkPrice', titleId: 'titleParkPrice', label: '車位平均價格', unit: '（萬）', key: 'avgParkPrice', color: '#9333ea', kpi: 'kpiParkPrice', sub: 'subParkPrice', isSum: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) }
+      { id: 'chartArea', titleId: 'titleArea', label: '平均坪數', unit: '（坪）', key: 'avgArea', color: '#10b981', kpi: 'kpiArea', sub: 'subArea', isSum: false, fmt: v => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }) }
     ];
 
     function applyDashboardData(json) {
@@ -141,6 +149,7 @@
       summaryDistricts = json.districts || [];
       allRecords = json.records || [];
       availableMonths = json.months || [];
+      parkSheetPData = json.parkSheetP || [];
 
       renderDistrictNav();
       renderMonthNav();
@@ -155,7 +164,7 @@
           .withSuccessHandler(applyDashboardData)
           .withFailureHandler(err => {
             document.getElementById('pageTitle').textContent = '資料載入失敗';
-            document.getElementById('updatedAt').textContent = '請確認 Code.gs 與 12 / new 工作表';
+            document.getElementById('updatedAt').textContent = '請確認 Code.gs 與 12 / new / P 工作表';
             console.error(err);
           })
           .getDashboardData();
@@ -312,13 +321,16 @@
         });
       }
 
-      // 更新 KPI 卡片
+      // 更新 4 張主 KPI 卡片
       chartConfigs.forEach(cfg => {
         document.getElementById(cfg.kpi).textContent = cfg.fmt(kpiObj[cfg.key]);
         document.getElementById(cfg.sub).textContent = subLabelFn(cfg);
       });
+      // 獨立更新第 5 張 KPI 卡片「車位均價（萬）」
+      document.getElementById('kpiParkPrice').textContent = (kpiObj.avgParkPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+      document.getElementById('subParkPrice').textContent = subLabelFn({ isSum: false });
 
-      // 更新 5 張圖表
+      // 更新 4 張主圖表
       chartConfigs.forEach(cfg => {
         const chart = charts[cfg.id];
         if (!chart) return;
@@ -334,6 +346,20 @@
         }
         chart.update();
       });
+
+      // 連動篩選下方 P 工作表的車位均價柱狀圖
+      const isCityView = selectedDistrict === '台北市' || selectedDistrict === '台北市全部月份';
+      const filteredParkP = isCityView
+        ? parkSheetPData
+        : parkSheetPData.filter(item => item.name === selectedDistrict);
+
+      const sectionTitleEl = document.getElementById('parkPSectionTitle');
+      if (sectionTitleEl) {
+        sectionTitleEl.textContent = isCityView
+          ? '台北市與 12 區車位均價（P 工作表：7～10 月與平均）'
+          : `${selectedDistrict}｜車位均價（P 工作表：7～10 月與平均）`;
+      }
+      renderParkPCharts(filteredParkP);
     }
 
     function initCharts() {
@@ -372,6 +398,74 @@
                 color: '#334155',
                 font: { size: 11, weight: 'bold' },
                 formatter: value => value > 0 ? cfg.fmt(value) : ''
+              }
+            },
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      });
+    }
+
+    function renderParkPCharts(list) {
+      const grid = document.getElementById('parkPGrid');
+      if (!grid) return;
+
+      if (!list.length) {
+        grid.className = 'grid grid-cols-1 gap-4';
+        grid.innerHTML = '<div class="text-sm text-slate-400">尚未讀取到對應的 P 工作表資料，請先在試算表執行「3. 產生 P 表 (7-10月車位均價)」</div>';
+        return;
+      }
+
+      // 單一行政區時放大為單欄卡片，台北市總覽時為多欄網格
+      grid.className = list.length === 1
+        ? 'grid grid-cols-1 max-w-xl gap-4'
+        : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4';
+
+      grid.innerHTML = list.map((item, idx) => `
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-bold text-slate-800">${item.name}</h3>
+            <span class="text-xs font-semibold text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full">
+              均價 ${item.avg > 0 ? item.avg.toFixed(2) : '-'} 萬
+            </span>
+          </div>
+          <div class="relative h-52"><canvas id="parkPChart_${idx}"></canvas></div>
+        </div>
+      `).join('');
+
+      list.forEach((item, idx) => {
+        const ctx = document.getElementById(`parkPChart_${idx}`).getContext('2d');
+        new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: ['7月', '8月', '9月', '10月', '均價'],
+            datasets: [{
+              data: [item.m7, item.m8, item.m9, item.m10, item.avg],
+              backgroundColor: ['#a855f7', '#a855f7', '#a855f7', '#a855f7', '#6b21a8'],
+              borderRadius: 4
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 20 } },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: c => c.parsed.y > 0 ? `${c.parsed.y.toFixed(2)} 萬` : '無資料'
+                }
+              },
+              datalabels: {
+                anchor: 'end',
+                align: 'top',
+                offset: 2,
+                color: '#334155',
+                font: { size: 10, weight: 'bold' },
+                formatter: v => v > 0 ? v.toFixed(1) : ''
               }
             },
             scales: {
