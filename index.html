@@ -2,8 +2,8 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>台北12區預售屋實價登錄統計（最多60個月）</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>台北12區預售屋實價登錄統計</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -14,9 +14,8 @@
       --primary: #2563eb;
       --primary-light: #eff6ff;
       --border: #e5e7eb;
-      --accent: #ef4444;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
       background: var(--bg);
@@ -24,7 +23,8 @@
       display: flex;
       min-height: 100vh;
     }
-    /* 側邊欄 */
+
+    /* 電腦版側邊欄 */
     .sidebar {
       width: 240px;
       background: var(--card);
@@ -55,6 +55,11 @@
       padding: 10px 10px 4px;
       letter-spacing: 0.05em;
     }
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
     .nav-btn {
       width: 100%;
       text-align: left;
@@ -69,6 +74,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      white-space: nowrap;
     }
     .nav-btn:hover { background: var(--bg); }
     .nav-btn.active {
@@ -82,6 +88,7 @@
       background: var(--bg);
       padding: 2px 6px;
       border-radius: 99px;
+      margin-left: 6px;
     }
     .nav-btn.active .nav-badge {
       background: #dbeafe;
@@ -99,8 +106,8 @@
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: baseline;
-      gap: 12px;
-      margin-bottom: 20px;
+      gap: 8px;
+      margin-bottom: 18px;
     }
     .header h1 { font-size: 22px; font-weight: 700; }
     .updated { font-size: 12px; color: var(--muted); }
@@ -108,26 +115,26 @@
     /* KPI 卡片 */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 14px;
-      margin-bottom: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
     }
     .kpi-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px;
+      padding: 14px 16px;
     }
-    .kpi-title { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .kpi-title { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     .kpi-val { font-size: 22px; font-weight: 700; color: var(--text); }
-    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
     /* 圖表網格 */
     .chart-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-      gap: 18px;
-      margin-bottom: 24px;
+      gap: 16px;
+      margin-bottom: 20px;
     }
     .chart-grid.single-col {
       grid-template-columns: 1fr;
@@ -136,13 +143,13 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 18px;
+      padding: 16px;
       min-width: 0;
     }
     .chart-card h3 {
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -157,11 +164,12 @@
     .chart-scroll {
       width: 100%;
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
       padding-bottom: 4px;
     }
     .chart-wrap {
       position: relative;
-      height: 290px;
+      height: 280px;
       width: 100%;
     }
 
@@ -170,10 +178,11 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 18px;
+      padding: 16px;
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
-    .table-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+    .table-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
     table {
       width: 100%;
       border-collapse: collapse;
@@ -181,7 +190,7 @@
       white-space: nowrap;
     }
     th, td {
-      padding: 10px 12px;
+      padding: 9px 10px;
       border-bottom: 1px solid var(--border);
       text-align: right;
     }
@@ -198,24 +207,65 @@
       height: 60vh;
       font-size: 15px;
       color: var(--muted);
+      text-align: center;
+      padding: 20px;
     }
 
+    /* 手機版專屬最佳化（橫向滑動選單 + 單欄圖表） */
     @media (max-width: 768px) {
       body { flex-direction: column; }
       .sidebar {
         width: 100%;
         height: auto;
-        position: static;
-        flex-direction: row;
-        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+        z-index: 50;
         border-right: none;
         border-bottom: 1px solid var(--border);
+        padding: 10px 12px;
+        gap: 8px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.04);
       }
-      .brand { width: 100%; }
+      .brand {
+        font-size: 15px;
+        padding: 0 0 6px 2px;
+        margin-bottom: 0;
+        border-bottom: none;
+      }
       .nav-label { display: none; }
-      .nav-btn { width: auto; padding: 6px 10px; font-size: 13px; }
-      .chart-grid { grid-template-columns: 1fr; }
-      .main { padding: 16px; }
+      .nav-list {
+        flex-direction: row;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+      }
+      .nav-list::-webkit-scrollbar { display: none; }
+      .nav-btn {
+        width: auto;
+        flex-shrink: 0;
+        padding: 7px 12px;
+        font-size: 13px;
+        background: var(--bg);
+        border-radius: 99px;
+      }
+      .nav-btn.active {
+        background: var(--primary);
+        color: #ffffff;
+      }
+      .nav-btn.active .nav-badge {
+        background: rgba(255,255,255,0.25);
+        color: #ffffff;
+      }
+      .main { padding: 14px 12px 24px; }
+      .header h1 { font-size: 18px; }
+      .kpi-val { font-size: 20px; }
+      .chart-grid { grid-template-columns: 1fr; gap: 12px; }
+      .chart-card { padding: 12px; }
+      .chart-wrap { height: 240px; }
+      .table-card { padding: 12px; }
+      table { font-size: 12px; }
+      th, td { padding: 8px 8px; }
     }
   </style>
 </head>
@@ -223,9 +273,11 @@
 
   <aside class="sidebar" id="sidebar">
     <div class="brand" id="brandTitle">台北12區預售屋統計</div>
-    <button class="nav-btn active" data-view="overview">總覽（12區排名）</button>
-    <div class="nav-label">各行政區月趨勢（最多60月）</div>
-    <div id="districtNav"></div>
+    <div class="nav-list" id="navList">
+      <button class="nav-btn active" data-view="overview">總覽（12區）</button>
+      <div class="nav-label">各行政區月趨勢</div>
+      <div id="districtNav" style="display:contents;"></div>
+    </div>
   </aside>
 
   <main class="main" id="main">
@@ -233,6 +285,9 @@
   </main>
 
   <script>
+    // ★ 若放到 GitHub Pages，請將下方網址換成你的 GAS 網頁應用程式網址（保留 ?format=json）
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzYAPHEppTixgZX516Ekp60ocqSpEeNElORs93l0hSOexDchbVuMJOFceAvXDvGewKK2A/exec?format=json';
+
     let GLOBAL_DATA = null;
     let charts = [];
 
@@ -260,21 +315,19 @@
       return Math.round(n).toLocaleString('zh-TW');
     }
 
-    // 將 "115/01" 轉成數字 11501 供正確數值排序
     function monthStrToNum(mStr) {
       const parts = String(mStr || '').split('/');
       if (parts.length < 2) return 0;
       return (parseInt(parts[0], 10) || 0) * 100 + (parseInt(parts[1], 10) || 0);
     }
 
-    // 安全轉成大於 0 的數字，無效則回傳 null
     function toPosNum(v) {
       if (v === null || v === undefined || v === '') return null;
       const n = Number(v);
       return (!isNaN(n) && n > 0) ? n : null;
     }
 
-    // 初始化資料
+    // 初始化資料（同時支援 GAS 內部與 GitHub Pages 外部 fetch）
     function init() {
       if (typeof google !== 'undefined' && google.script && google.script.run) {
         google.script.run
@@ -284,7 +337,15 @@
           })
           .getDashboardData();
       } else {
-        document.getElementById('loading').innerText = '請透過 Google Apps Script 網頁應用程式網址開啟。';
+        fetch(GAS_API_URL)
+          .then(res => {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(onDataLoaded)
+          .catch(err => {
+            document.getElementById('loading').innerText = '從 Google Apps Script 讀取資料失敗，請確認網址與部署權限（設為任何人）：' + err.message;
+          });
       }
     }
 
@@ -307,8 +368,8 @@
         navContainer.appendChild(btn);
       });
 
-      document.querySelectorAll('.sidebar > .nav-btn').forEach(btn => {
-        btn.addEventListener('click', () => switchView(btn.dataset.view, btn));
+      document.querySelectorAll('.nav-btn[data-view="overview"]').forEach(btn => {
+        btn.addEventListener('click', () => switchView('overview', btn));
       });
 
       renderOverview();
@@ -316,9 +377,14 @@
 
     function switchView(view, activeBtn) {
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-      if (activeBtn) activeBtn.classList.add('active');
+      if (activeBtn) {
+        activeBtn.classList.add('active');
+        // 手機版自動將選中的區捲動到畫面中央
+        activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
 
       clearCharts();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       if (view === 'overview') {
         renderOverview();
       } else if (view.startsWith('district:')) {
@@ -327,7 +393,7 @@
       }
     }
 
-    // 1. 總覽頁（12 區排名，統一直接從 records 計算台北市平均）
+    // 1. 總覽頁（12 區排名）
     function renderOverview() {
       const data = GLOBAL_DATA;
       const list = data.districts || [];
@@ -354,13 +420,13 @@
       const totalParkCount = records.filter(r => toPosNum(r.pp) !== null).length;
 
       const labels = list.map(x => x.name);
-      const rangeText = months.length > 0 ? `${months[0]} ~ ${months[months.length - 1]}（共 ${months.length} 個月）` : '無月份資料';
+      const rangeText = months.length > 0 ? `${months[0]} ~ ${months[months.length - 1]}（${months.length} 個月）` : '無月份資料';
 
       const main = document.getElementById('main');
       main.innerHTML = `
         <div class="header">
           <h1>${data.title} - 總覽</h1>
-          <div class="updated">資料區間：${rangeText}｜更新：${data.updatedAt || '-'}</div>
+          <div class="updated">${rangeText}｜更新：${data.updatedAt || '-'}</div>
         </div>
         <div class="kpi-grid">
           <div class="kpi-card">
@@ -376,37 +442,37 @@
         </div>
         <div class="chart-grid">
           <div class="chart-card">
-            <h3><span>各區成交件數 vs. 台北市平均</span><span class="hint">共用同一 Y 軸</span></h3>
+            <h3><span>各區成交件數 vs. 北市平均</span><span class="hint">共用 Y 軸</span></h3>
             <div class="chart-wrap"><canvas id="cCount"></canvas></div>
           </div>
           <div class="chart-card">
-            <h3><span>各區平均總價（萬）</span><span class="hint">柱狀：各區 / 折線：北市</span></h3>
+            <h3><span>各區平均總價（萬）</span><span class="hint">紅線：北市</span></h3>
             <div class="chart-wrap"><canvas id="cTotalPrice"></canvas></div>
           </div>
           <div class="chart-card">
-            <h3><span>各區平均均價（萬/坪）</span><span class="hint">柱狀：各區 / 折線：北市</span></h3>
+            <h3><span>各區平均均價（萬/坪）</span><span class="hint">紅線：北市</span></h3>
             <div class="chart-wrap"><canvas id="cUnitPrice"></canvas></div>
           </div>
           <div class="chart-card">
-            <h3><span>各區平均坪數（坪）</span><span class="hint">柱狀：各區 / 折線：北市</span></h3>
+            <h3><span>各區平均坪數（坪）</span><span class="hint">紅線：北市</span></h3>
             <div class="chart-wrap"><canvas id="cArea"></canvas></div>
           </div>
           <div class="chart-card">
-            <h3><span>各區單一車位均價（萬）</span><span class="hint">有效車位：${fmtInt(totalParkCount)} 筆</span></h3>
+            <h3><span>各區單一車位均價（萬）</span><span class="hint">有效：${fmtInt(totalParkCount)} 筆</span></h3>
             <div class="chart-wrap"><canvas id="cParkPrice"></canvas></div>
           </div>
         </div>
         <div class="table-card">
-          <h3>台北市 12 區統計總表</h3>
+          <h3>台北市 12 區統計總表（可左右滑動）</h3>
           <table>
             <thead>
               <tr>
                 <th>區名</th>
                 <th>件數</th>
-                <th>平均總價（萬）</th>
-                <th>平均均價（萬/坪）</th>
-                <th>平均坪數（坪）</th>
-                <th>單一車位均價（萬）</th>
+                <th>總價（萬）</th>
+                <th>均價（萬/坪）</th>
+                <th>坪數（坪）</th>
+                <th>車位（萬）</th>
               </tr>
             </thead>
             <tbody>
@@ -421,7 +487,7 @@
                 </tr>
               `).join('')}
               <tr class="highlight">
-                <td>總計 / 北市平均</td>
+                <td>總計 / 平均</td>
                 <td>${fmtInt(totalCount)}</td>
                 <td>${fmt(cityAvgTotalPrice)}</td>
                 <td>${fmt(cityAvgUnitPrice)}</td>
@@ -454,7 +520,7 @@
                 data: labels.map(() => cityAvgVal),
                 borderColor: '#ef4444',
                 backgroundColor: '#ef4444',
-                borderWidth: 2.5,
+                borderWidth: 2,
                 borderDash: [6, 4],
                 pointRadius: 0,
                 fill: false,
@@ -468,23 +534,23 @@
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
-              legend: { position: 'top', align: 'center' }
+              legend: { position: 'top', align: 'center', labels: { boxWidth: 12, font: { size: 11 } } }
             },
             scales: {
-              y: { beginAtZero: true, title: { display: true, text: yTitle } }
+              y: { beginAtZero: true, title: { display: false, text: yTitle } }
             }
           }
         }));
       };
 
-      makeOverviewCombo('cCount', '各區件數', list.map(x => x.count), 'rgba(37, 99, 235, 0.8)', avgDistrictCount, '台北市平均', '件數');
-      makeOverviewCombo('cTotalPrice', '各區平均總價', list.map(x => x.avgTotalPrice), 'rgba(234, 67, 53, 0.75)', cityAvgTotalPrice, '台北市平均總價', '萬');
-      makeOverviewCombo('cUnitPrice', '各區平均均價', list.map(x => x.avgUnitPrice), 'rgba(245, 158, 11, 0.8)', cityAvgUnitPrice, '台北市平均均價', '萬/坪');
-      makeOverviewCombo('cArea', '各區平均坪數', list.map(x => x.avgArea), 'rgba(16, 185, 129, 0.8)', cityAvgArea, '台北市平均坪數', '坪');
-      makeOverviewCombo('cParkPrice', '各區車位均價', list.map(x => x.avgParkPrice), 'rgba(147, 51, 234, 0.8)', cityAvgParkPrice, '台北市平均車位價', '萬');
+      makeOverviewCombo('cCount', '各區件數', list.map(x => x.count), 'rgba(37, 99, 235, 0.8)', avgDistrictCount, '北市平均', '件數');
+      makeOverviewCombo('cTotalPrice', '各區總價', list.map(x => x.avgTotalPrice), 'rgba(234, 67, 53, 0.75)', cityAvgTotalPrice, '北市總價', '萬');
+      makeOverviewCombo('cUnitPrice', '各區均價', list.map(x => x.avgUnitPrice), 'rgba(245, 158, 11, 0.8)', cityAvgUnitPrice, '北市均價', '萬/坪');
+      makeOverviewCombo('cArea', '各區坪數', list.map(x => x.avgArea), 'rgba(16, 185, 129, 0.8)', cityAvgArea, '北市坪數', '坪');
+      makeOverviewCombo('cParkPrice', '各區車位', list.map(x => x.avgParkPrice), 'rgba(147, 51, 234, 0.8)', cityAvgParkPrice, '北市車位', '萬');
     }
 
-    // 2. 單區月趨勢頁（支援最多 60 個月，數值排序，5 張圖全部直接從 records 計算）
+    // 2. 單區月趨勢頁（支援最多 60 個月）
     function renderDistrict(districtName) {
       const records = GLOBAL_DATA.records || [];
       const monthsAsc = [...(GLOBAL_DATA.months || [])]
@@ -522,7 +588,6 @@
 
       const avg = (sum, cnt) => cnt > 0 ? +(sum / cnt).toFixed(2) : null;
 
-      // 該區資料（直接從 records 計算）
       const dCounts     = monthsAsc.map(m => dStats[m].cnt);
       const dTotalPrice = monthsAsc.map(m => avg(dStats[m].tpSum, dStats[m].tpCnt));
       const dUnitPrice  = monthsAsc.map(m => avg(dStats[m].upSum, dStats[m].upCnt));
@@ -530,7 +595,6 @@
       const dParkPrice  = monthsAsc.map(m => avg(dStats[m].ppSum, dStats[m].ppCnt));
       const distParkCnt = monthsAsc.reduce((s, m) => s + dStats[m].ppCnt, 0);
 
-      // 台北市平均資料（直接從 records 計算）
       const cityAvgCounts     = monthsAsc.map(m => +(cityStats[m].cnt / 12).toFixed(2));
       const cityAvgTotalPrice = monthsAsc.map(m => avg(cityStats[m].tpSum, cityStats[m].tpCnt));
       const cityAvgUnitPrice  = monthsAsc.map(m => avg(cityStats[m].upSum, cityStats[m].upCnt));
@@ -539,34 +603,34 @@
 
       const totalDistCount = dCounts.reduce((a, b) => a + b, 0);
       const isLongSeries = monthsAsc.length > 15;
-      const chartMinWidth = isLongSeries ? Math.max(900, monthsAsc.length * 42) + 'px' : '100%';
+      const chartMinWidth = isLongSeries ? Math.max(720, monthsAsc.length * 40) + 'px' : '100%';
       const rangeText = monthsAsc.length > 0 ? `${monthsAsc[0]} ~ ${monthsAsc[monthsAsc.length - 1]}（${monthsAsc.length} 個月）` : '無資料';
 
       const main = document.getElementById('main');
       main.innerHTML = `
         <div class="header">
-          <h1>${districtName}區 — 月趨勢分析</h1>
+          <h1>${districtName}區 — 月趨勢</h1>
           <div class="updated">${rangeText}｜總件數：${fmtInt(totalDistCount)} 筆</div>
         </div>
         <div class="chart-grid ${isLongSeries ? 'single-col' : ''}">
           <div class="chart-card">
-            <h3><span>${districtName}區月成交件數 vs. 台北市平均</span><span class="hint">${isLongSeries ? '可左右滑動' : '共用同一 Y 軸'}</span></h3>
+            <h3><span>月成交件數 vs. 北市平均</span><span class="hint">${isLongSeries ? '可左右滑動' : '共用 Y 軸'}</span></h3>
             <div class="chart-scroll"><div class="chart-wrap" style="min-width:${chartMinWidth}"><canvas id="dCount"></canvas></div></div>
           </div>
           <div class="chart-card">
-            <h3><span>${districtName}區月平均總價（萬）</span><span class="hint">柱狀：各區 / 折線：北市</span></h3>
+            <h3><span>月平均總價（萬）</span><span class="hint">紅線：北市</span></h3>
             <div class="chart-scroll"><div class="chart-wrap" style="min-width:${chartMinWidth}"><canvas id="dTp"></canvas></div></div>
           </div>
           <div class="chart-card">
-            <h3><span>${districtName}區月平均均價（萬/坪）</span><span class="hint">柱狀：各區 / 折線：北市</span></h3>
+            <h3><span>月平均均價（萬/坪）</span><span class="hint">紅線：北市</span></h3>
             <div class="chart-scroll"><div class="chart-wrap" style="min-width:${chartMinWidth}"><canvas id="dUp"></canvas></div></div>
           </div>
           <div class="chart-card">
-            <h3><span>${districtName}區月平均坪數（坪）</span><span class="hint">柱狀：各區 / 折線：北市</span></h3>
+            <h3><span>月平均坪數（坪）</span><span class="hint">紅線：北市</span></h3>
             <div class="chart-scroll"><div class="chart-wrap" style="min-width:${chartMinWidth}"><canvas id="dArea"></canvas></div></div>
           </div>
           <div class="chart-card">
-            <h3><span>${districtName}區月單一車位均價（萬）</span><span class="hint">有效車位：${fmtInt(distParkCnt)} 筆</span></h3>
+            <h3><span>月單一車位均價（萬）</span><span class="hint">有效：${fmtInt(distParkCnt)} 筆</span></h3>
             <div class="chart-scroll"><div class="chart-wrap" style="min-width:${chartMinWidth}"><canvas id="dPp"></canvas></div></div>
           </div>
         </div>
@@ -595,7 +659,7 @@
                 backgroundColor: '#ef4444',
                 borderWidth: 2,
                 borderDash: [6, 4],
-                pointRadius: isLongSeries ? 2 : 4,
+                pointRadius: isLongSeries ? 2 : 3,
                 tension: 0.2,
                 fill: false,
                 spanGaps: true,
@@ -609,29 +673,30 @@
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
-              legend: { position: 'top', align: 'center' }
+              legend: { position: 'top', align: 'center', labels: { boxWidth: 12, font: { size: 11 } } }
             },
             scales: {
               x: {
                 ticks: {
                   maxRotation: 45,
-                  minRotation: isLongSeries ? 45 : 0
+                  minRotation: isLongSeries ? 45 : 0,
+                  font: { size: 10 }
                 }
               },
               y: {
                 beginAtZero: beginAtZero,
-                title: { display: true, text: yTitle }
+                title: { display: false, text: yTitle }
               }
             }
           }
         }));
       };
 
-      makeComboChart('dCount', `${districtName}區件數`, dCounts, 'rgba(37, 99, 235, 0.8)', '台北市各區平均件數', cityAvgCounts, '件數', true);
-      makeComboChart('dTp', `${districtName}區平均總價`, dTotalPrice, 'rgba(234, 67, 53, 0.75)', '台北市平均總價', cityAvgTotalPrice, '萬', true);
-      makeComboChart('dUp', `${districtName}區平均均價`, dUnitPrice, 'rgba(245, 158, 11, 0.8)', '台北市平均均價', cityAvgUnitPrice, '萬/坪', true);
-      makeComboChart('dArea', `${districtName}區平均坪數`, dArea, 'rgba(16, 185, 129, 0.8)', '台北市平均坪數', cityAvgArea, '坪', true);
-      makeComboChart('dPp', `${districtName}區單一車位均價`, dParkPrice, 'rgba(147, 51, 234, 0.8)', '台北市單一車位均價', cityAvgParkPrice, '萬', true);
+      makeComboChart('dCount', `${districtName}件數`, dCounts, 'rgba(37, 99, 235, 0.8)', '北市各區平均', cityAvgCounts, '件數', true);
+      makeComboChart('dTp', `${districtName}總價`, dTotalPrice, 'rgba(234, 67, 53, 0.75)', '北市平均總價', cityAvgTotalPrice, '萬', true);
+      makeComboChart('dUp', `${districtName}均價`, dUnitPrice, 'rgba(245, 158, 11, 0.8)', '北市平均均價', cityAvgUnitPrice, '萬/坪', true);
+      makeComboChart('dArea', `${districtName}坪數`, dArea, 'rgba(16, 185, 129, 0.8)', '北市平均坪數', cityAvgArea, '坪', true);
+      makeComboChart('dPp', `${districtName}車位`, dParkPrice, 'rgba(147, 51, 234, 0.8)', '北市車位均價', cityAvgParkPrice, '萬', true);
     }
 
     init();
